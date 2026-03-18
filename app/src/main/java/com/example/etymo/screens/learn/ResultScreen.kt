@@ -48,11 +48,9 @@ fun ResultScreen(
 
     val feedback = rememberFeedbackManager()
     LaunchedEffect(Unit) {
-        if (percentage >= 30) {
+        try {
             feedback.playComplete()
-        } else {
-            feedback.playWrong() // Optional logic, or just playComplete normally. Wait, playComplete is celebratory. Just playComplete! Let's just do playComplete.
-        }
+        } catch (_: Exception) {}
     }
 
     // XP counter animation

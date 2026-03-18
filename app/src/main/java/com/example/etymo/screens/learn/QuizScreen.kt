@@ -50,7 +50,7 @@ fun QuizScreen(
     onNextQuestion: () -> Unit,
     onClose: () -> Unit
 ) {
-    val progress = (questionIndex + 1).toFloat() / totalQuestions.toFloat()
+    val progress = if (totalQuestions > 0) (questionIndex + 1).toFloat() / totalQuestions.toFloat() else 0f
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
         animationSpec = tween(500, easing = EaseOutCubic),
@@ -68,13 +68,19 @@ fun QuizScreen(
         label = "bg"
     )
 
+    // Sound + Haptic feedback
     val feedback = rememberFeedbackManager()
 
+    // Track previous answerChecked to only fire on transition false→true
+    var prevAnswerChecked by remember { mutableStateOf(false) }
     LaunchedEffect(answerChecked) {
-        if (answerChecked) {
-            if (isCorrect) feedback.playCorrect()
-            else feedback.playWrong()
+        if (answerChecked && !prevAnswerChecked) {
+            try {
+                if (isCorrect) feedback.playCorrect()
+                else feedback.playWrong()
+            } catch (_: Exception) {}
         }
+        prevAnswerChecked = answerChecked
     }
 
     Column(
@@ -162,12 +168,14 @@ fun QuizScreen(
             PeacockMascot(
                 isAnimating = false,
                 frozenProgress = when {
-                    answerChecked && isCorrect -> 0.75f // celebrating
-                    answerChecked && !isCorrect -> 0.0f // sad/neutral
-                    else -> 0.25f // thinking/perked up
+                    answerChecked && isCorrect -> 0.75f
+                    answerChecked && !isCorrect -> 0.0f
+                    else -> 0.25f
                 },
                 size = 120.dp,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp)
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 16.dp)
             )
 
             Text(
@@ -188,9 +196,9 @@ fun QuizScreen(
                         selectedAnswer = selectedAnswer,
                         correctAnswer = question.correctAnswer,
                         answerChecked = answerChecked,
-                        onSelect = { 
-                            feedback.playTap()
-                            onSelectAnswer(it) 
+                        onSelect = { answer ->
+                            try { feedback.playTap() } catch (_: Exception) {}
+                            onSelectAnswer(answer)
                         }
                     )
                 }
@@ -200,9 +208,9 @@ fun QuizScreen(
                         selectedWords = jumbleSelectedWords,
                         correctAnswer = question.correctAnswer,
                         answerChecked = answerChecked,
-                        onToggleWord = { 
-                            feedback.playTap()
-                            onToggleJumbleWord(it) 
+                        onToggleWord = { word ->
+                            try { feedback.playTap() } catch (_: Exception) {}
+                            onToggleJumbleWord(word)
                         }
                     )
                 }
@@ -211,9 +219,9 @@ fun QuizScreen(
                         pairs = question.matchPairs ?: emptyList(),
                         selectedPairs = matchSelectedPairs,
                         answerChecked = answerChecked,
-                        onSelectPair = { l, r -> 
-                            feedback.playTap()
-                            onSelectMatchPair(l, r) 
+                        onSelectPair = { l, r ->
+                            try { feedback.playTap() } catch (_: Exception) {}
+                            onSelectMatchPair(l, r)
                         }
                     )
                 }
@@ -305,7 +313,7 @@ private fun McqOptions(
                 else -> EtymoProgressBg
             }
 
-            val bgColor = when {
+            val optionBgColor = when {
                 answerChecked && isCorrectOption -> EtymoCorrect.copy(alpha = 0.1f)
                 answerChecked && isSelected && !isCorrectOption -> EtymoWrong.copy(alpha = 0.1f)
                 isSelected -> EtymoYellow.copy(alpha = 0.1f)
@@ -329,7 +337,7 @@ private fun McqOptions(
                         spotColor = borderColor.copy(alpha = 0.2f)
                     )
                     .clip(RoundedCornerShape(16.dp))
-                    .background(bgColor)
+                    .background(optionBgColor)
                     .border(2.dp, borderColor, RoundedCornerShape(16.dp))
                     .clickable(enabled = !answerChecked) { onSelect(option) }
                     .padding(horizontal = 20.dp, vertical = 16.dp)
@@ -394,11 +402,16 @@ private fun JumbleUI(
         Spacer(modifier = Modifier.height(16.dp))
 
         // Word chips
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Column(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            words.forEach { word ->
+            // Wrap words into rows manually
+            val chunkedWords = words.chunked(3)
+            chunkedWords.forEach { rowWords ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rowWords.forEach { word ->
                 val isSelected = selectedWords.contains(word)
                 val chipScale by animateFloatAsState(
                     targetValue = if (isSelected) 0.9f else 1f,
@@ -429,9 +442,11 @@ private fun JumbleUI(
                         color = if (isSelected) EtymoYellowDark else EtymoDark
                     )
                 }
+                }
             }
         }
     }
+}
 }
 
 // ─── Match UI ───────────────────────────────────────────────────────────────
@@ -583,6 +598,3 @@ private fun FeedbackBanner(isCorrect: Boolean, correctAnswer: String?) {
         }
     }
 }
-
-// ─── FlowRow fallback (Compose Foundation provides this) ────────────────────
-// Using compose foundation's FlowRow - already available via libs.androidx.compose.foundation
